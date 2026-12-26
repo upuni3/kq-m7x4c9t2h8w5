@@ -364,9 +364,8 @@ var KOKUGO_ROUND_TO_UNIT = {
 
 /* ============================================================
    テスト日程と「今週の回」（宿題スケジューラー homework-scheduler.html の
-   TEST_SCHEDULE / LESSON_ANCHOR_FRI と同じ考え方。第1段階は第15回まで。
-   12月下旬以降の冬期講習で回の番号がずれるため、第16回以降は
-   冬期講習の日程が分かってから追記する。）
+   TEST_SCHEDULE / LESSON_ANCHOR_FRI と同じ考え方。
+   2026-12-26: 冬休み（12/19〜1/12）は授業なし、3学期は水1/13・金1/15＝第18回から数え直す。）
 ============================================================ */
 var LESSON_ANCHOR_FRI = "2026-09-25"; // 第5回の金曜（基準日）
 var LESSON_ANCHOR_NUM = 5;
@@ -411,14 +410,22 @@ function mostRecentWeekday(today, targetWd){
 }
 // dはWed(3)またはFri(5)であること。水曜（算数・理科）と金曜（国語・社会）は別々に数える。
 // それぞれ「基準日の回」から1週ごとに+1。休講・振替で回がずれた日は LESSON_OVERRIDES に「日付: 回数」を足す（その日だけ上書き）。
-var LESSON_ANCHORS = { 3: ["2026-11-04", 11], 5: [LESSON_ANCHOR_FRI, LESSON_ANCHOR_NUM] };
+// 基準日は曜日ごとに複数持てる（長い休みのあとは新しい基準日から数え直す）。その日以前で一番新しい基準日を使う。
+// 3学期: 水 2027-01-13＝第18回、金 2027-01-15＝第18回（2学期最後は 12/16・12/18＝第17回。12/23・12/25は授業なし）。
+var LESSON_ANCHORS = { 3: [["2026-11-04", 11], ["2027-01-13", 18]], 5: [[LESSON_ANCHOR_FRI, LESSON_ANCHOR_NUM], ["2027-01-15", 18]] };
+// 授業のない期間（冬休み・冬期講習）。この間の水・金は授業なし（「今週習った回」は休みの前の回のまま）。
+var LESSON_BREAKS = [["2026-12-19", "2027-01-12"]];
 function lessonNumberForDate(d){
   var wd = d.getDay();
-  var ov = LESSON_OVERRIDES[dateKey(d)];
+  var key = dateKey(d);
+  var ov = LESSON_OVERRIDES[key];
   if(ov !== undefined) return ov;
-  var an = LESSON_ANCHORS[wd];
-  if(!an) return null;
-  var diffDays = daysBetween(parseDate(an[0]), d);
+  if(LESSON_BREAKS.some(function(r){ return key >= r[0] && key <= r[1]; })) return null;
+  var list = LESSON_ANCHORS[wd];
+  if(!list) return null;
+  var an = list.filter(function(x){ return x[0] <= key; }).pop() || list[0];
+  // d に時刻が付いていても（午後など）ずれないよう、日付だけで数える
+  var diffDays = daysBetween(parseDate(an[0]), parseDate(key));
   if(diffDays % 7 !== 0) return null;
   var n = an[1] + diffDays / 7;
   return n >= 1 ? n : null;
@@ -427,7 +434,13 @@ function lessonNumberForDate(d){
 function latestTaughtRound(weekday){
   var today = new Date();
   var d = mostRecentWeekday(today, weekday);
-  return lessonNumberForDate(d);
+  // 休みの期間はさかのぼって、最後に授業があった回を返す
+  for(var i=0; i<12; i++){
+    var n = lessonNumberForDate(d);
+    if(n) return n;
+    d = addDays(d, -7);
+  }
+  return null;
 }
 
 function nextTest(){

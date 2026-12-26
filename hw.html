@@ -129,11 +129,17 @@ function todayStr(){ return fmtDate(new Date()); }
 
 // 水曜（算数・理科）と金曜（国語・社会）は別々に数える。基準日の回から1週ごとに+1。
 // 休講・振替でずれた日は LESSON_OVERRIDES に「日付: 回数」を足す（その日だけ上書き）。
-const LESSON_ANCHORS = { 3: ["2026-11-04", 11], 5: [LESSON_ANCHOR_FRI, LESSON_ANCHOR_NUM] };
+// 基準日は曜日ごとに複数持てる（長い休みのあとは新しい基準日から数え直す）。その日以前で一番新しい基準日を使う。
+// 3学期: 水 2027-01-13＝第18回、金 2027-01-15＝第18回（2学期最後は 12/16・12/18＝第17回。12/23・12/25は授業なし）。
+const LESSON_ANCHORS = { 3: [["2026-11-04", 11], ["2027-01-13", 18]], 5: [[LESSON_ANCHOR_FRI, LESSON_ANCHOR_NUM], ["2027-01-15", 18]] };
+// 授業のない期間（冬休み・冬期講習）。この間の水・金は「第n回」なし。
+const LESSON_BREAKS = [["2026-12-19", "2027-01-12"]];
 function lessonNumberForDate(ds){
   if(LESSON_OVERRIDES[ds] !== undefined) return LESSON_OVERRIDES[ds];
-  const d = parseDate(ds), an = LESSON_ANCHORS[d.getDay()];
-  if(!an) return null;
+  if(LESSON_BREAKS.some(r => ds >= r[0] && ds <= r[1])) return null;
+  const d = parseDate(ds), list = LESSON_ANCHORS[d.getDay()];
+  if(!list) return null;
+  const an = list.filter(x => x[0] <= ds).pop() || list[0];
   const diff = Math.round((d - parseDate(an[0]))/86400000);
   if(diff % 7 !== 0) return null;
   return an[1] + diff/7;
