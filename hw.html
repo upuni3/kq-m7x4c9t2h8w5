@@ -139,6 +139,9 @@ function lessonNumberForDate(ds){
   return an[1] + diff/7;
 }
 function lessonLabelForDate(ds){
+  // 冬期講習など特別な日は state.lessonLabels の表示を優先（"" なら何も出さない）
+  const sp = state && state.lessonLabels;
+  if(sp && Object.prototype.hasOwnProperty.call(sp, ds)) return sp[ds];
   const n = lessonNumberForDate(ds); if(!n) return "";
   const wd = parseDate(ds).getDay();
   return "第"+n+"回"+(wd===3?"算理":"国社");
@@ -173,16 +176,19 @@ function isComplete(a, key, ds){
 }
 function isTestDay(ds){ return TEST_DATES.includes(ds) || !!(state.testDays||{})[ds]; }
 
+// 宿題ごとの一時停止期間（冬期講習など）。pauseRanges: [["開始日","終了日"], ...]（両端を含む）
+function isPausedOn(a, ds){ return (a.pauseRanges||[]).some(r => ds >= r[0] && ds <= r[1]); }
 function scheduledItemsForDate(ds){
   const wd = parseDate(ds).getDay();
   const noLesson = !!(state.noLessonDays||{})[ds];
   const out = [];
   (state.assignments||[]).forEach(a=>{
     if(a.mode!=="checklist") return;
+    if(isPausedOn(a, ds)) return;
     (a.checklistItems||[]).forEach((it,idx)=>{
       const sch = it.schedule; if(!sch) return;
       if(noLesson && sch.type==="weekly") return;
-      const hit = sch.type==="daily" ? (sch.days||[]).includes(wd) : (sch.type==="weekly" && sch.day===wd);
+      const hit = sch.type==="dates" ? (sch.dates||[]).includes(ds) : sch.type==="daily" ? (sch.days||[]).includes(wd) : (sch.type==="weekly" && sch.day===wd);
       if(!hit) return;
       out.push({ aid:a.id, subject:a.subject, label:it.label, est:it.estMinutes, schType:sch.type,
                  key:`${a.id}__chk${idx}__${ds}`, date:ds });
